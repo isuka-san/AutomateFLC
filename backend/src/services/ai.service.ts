@@ -1,22 +1,21 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { env } from "../config.js";
+import { extractJson, getAiProvider } from "../ai/index.js";
 
-const client = env.ANTHROPIC_API_KEY
-  ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY })
-  : null;
+// ──────────────────────────────────────────────────────────────────────────
+// Tweet / thread generation
+// ──────────────────────────────────────────────────────────────────────────
 
 export type GenerateOptions = {
   topic: string;
-  tone?: string;           // "punchy", "educational", "casual", "controversial"
+  tone?: string;
   format?: "single" | "thread";
-  length?: number;         // for thread, target item count
-  language?: string;       // default "fr"
+  length?: number;
+  language?: string;
   audience?: string;
   extraInstructions?: string;
 };
 
 export async function generateTweets(opts: GenerateOptions): Promise<string[]> {
-  if (!client) throw new Error("ANTHROPIC_API_KEY not configured");
+  const provider = getAiProvider();
 
   const language = opts.language ?? "fr";
   const format = opts.format ?? "single";
@@ -38,25 +37,18 @@ Règles strictes:
       ? `Sujet: ${opts.topic}\nAudience: ${opts.audience ?? "général"}\nGénère un thread de ${length} tweets. Le premier est un hook. Les suivants développent. Le dernier conclut / call-to-think.\n${opts.extraInstructions ?? ""}`
       : `Sujet: ${opts.topic}\nAudience: ${opts.audience ?? "général"}\nGénère 5 idées de tweets distincts (un seul tweet chacun).\n${opts.extraInstructions ?? ""}`;
 
-  const resp = await client.messages.create({
-    model: env.ANTHROPIC_MODEL,
-    max_tokens: 2048,
+  const text = await provider.chat({
     system,
     messages: [{ role: "user", content: userMsg }],
+    maxTokens: 2048,
+    temperature: 0.8,
+    responseFormat: "json",
   });
 
-  const text = resp.content
-    .map((b) => (b.type === "text" ? b.text : ""))
-    .join("\n")
-    .trim();
-
-  // Extract JSON object robustly
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) throw new Error("AI response not JSON: " + text.slice(0, 200));
-  const parsed = JSON.parse(match[0]) as { tweets: string[] };
-  if (!parsed.tweets || !Array.isArray(parsed.tweets))
+  const parsed = extractJson<{ tweets: string[] }>(text);
+  if (!parsed.tweets || !Array.isArray(parsed.tweets)) {
     throw new Error("AI response missing tweets array");
-
+  }
   return parsed.tweets.map((t) => t.trim()).filter(Boolean);
 }
 
@@ -68,33 +60,32 @@ export type ClassifyReplyInput = {
   inboundText: string;
   peerHandle: string;
   peerName?: string;
-  // Recent convo transcript (oldest → newest), excluding the current inbound
   history?: { role: "peer" | "me"; text: string }[];
-  // Rule-provided context
   systemPrompt: string;
   clientSignals: string;
   examples?: { question: string; answer: string }[];
-  // Language preference
   language?: string;
 };
 
 export type ClassifyReplyOutput = {
   isPotentialClient: boolean;
-  confidence: number;        // 0..1
+  confidence: number;
   shouldReply: boolean;
   reasoning: string;
-  reply?: string;            // present if shouldReply
+  reply?: string;
   tags: string[];
 };
 
 export async function classifyAndReply(
   input: ClassifyReplyInput
 ): Promise<ClassifyReplyOutput> {
-  if (!client) throw new Error("ANTHROPIC_API_KEY not configured");
+  const provider = getAiProvider();
 
   const language = input.language ?? "fr";
   const history =
-    input.history?.map((m) => `${m.role === "me" ? "Moi" : "Interlocuteur"}: ${m.text}`).join("\n") ?? "";
+    input.history
+      ?.map((m) => `${m.role === "me" ? "Moi" : "Interlocuteur"}: ${m.text}`)
+      .join("\n") ?? "";
   const examples = (input.examples ?? [])
     .map((e, i) => `Ex.${i + 1}\nQ: ${e.question}\nR: ${e.answer}`)
     .join("\n\n");
@@ -124,21 +115,15 @@ ${input.inboundText}
 """
 ${examples ? `\nExemples de réponses attendues:\n${examples}` : ""}`;
 
-  const resp = await client.messages.create({
-    model: env.ANTHROPIC_MODEL,
-    max_tokens: 800,
+  const text = await provider.chat({
     system,
     messages: [{ role: "user", content: userMsg }],
+    maxTokens: 800,
+    temperature: 0.5,
+    responseFormat: "json",
   });
 
-  const text = resp.content
-    .map((b) => (b.type === "text" ? b.text : ""))
-    .join("\n")
-    .trim();
-
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) throw new Error("AI response not JSON: " + text.slice(0, 200));
-  const parsed = JSON.parse(match[0]) as ClassifyReplyOutput;
+  const parsed = extractJson<ClassifyReplyOutput>(text);
   parsed.tags = parsed.tags ?? [];
   parsed.confidence = Math.max(0, Math.min(1, Number(parsed.confidence) || 0));
   return parsed;
