@@ -1,0 +1,14 @@
+function ts() {
+  return new Date().toISOString();
+}
+
+export const logger = {
+  info: (...args: unknown[]) => console.log(`[${ts()}] [info]`, ...args),
+  warn: (...args: unknown[]) => console.warn(`[${ts()}] [warn]`, ...args),
+  error: (...args: unknown[]) => console.error(`[${ts()}] [error]`, ...args),
+  debug: (...args: unknown[]) => {
+    if (process.env.NODE_ENV !== "production") {
+      console.log(`[${ts()}] [debug]`, ...args);
+    }
+  },
+};

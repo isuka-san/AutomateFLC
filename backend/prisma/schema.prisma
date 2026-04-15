@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String          @id @default(cuid())
+  email        String          @unique
+  passwordHash String
+  name         String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  accounts     SocialAccount[]
+  posts        Post[]
+  mediaAssets  MediaAsset[]
+}
+
+enum Platform {
+  TWITTER
+  YOUTUBE
+  INSTAGRAM
+  TIKTOK
+}
+
+enum AccountStatus {
+  ACTIVE
+  DISABLED
+  NEEDS_REAUTH
+}
+
+model SocialAccount {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  platform      Platform
+  handle        String
+  displayName   String?
+  avatarUrl     String?
+
+  // Encrypted storage state (cookies, origins) as AES-256-GCM payload
+  sessionBlob   String?       @db.Text
+  // Optional encrypted credentials (platform-dependent; e.g. OAuth tokens for YT)
+  credentialsBlob String?     @db.Text
+
+  status        AccountStatus @default(ACTIVE)
+  lastCheckAt   DateTime?
+  lastError     String?
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  posts         Post[]
+
+  @@unique([userId, platform, handle])
+  @@index([userId])
+}
+
+enum PostStatus {
+  DRAFT
+  SCHEDULED
+  PROCESSING
+  POSTED
+  FAILED
+  CANCELED
+}
+
+enum PostKind {
+  SINGLE
+  THREAD
+  REPLY
+  QUOTE
+}
+
+model Post {
+  id              String         @id @default(cuid())
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  accountId       String
+  account         SocialAccount  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  kind            PostKind       @default(SINGLE)
+  status          PostStatus     @default(DRAFT)
+
+  // For SINGLE: one item. For THREAD: ordered list.
+  items           PostItem[]
+
+  // Reply/Quote target (platform-specific URL or id)
+  replyToUrl      String?
+  quoteUrl        String?
+
+  scheduledAt     DateTime?
+  postedAt        DateTime?
+
+  // External URL/id once published (first tweet for threads)
+  externalUrl     String?
+  externalId      String?
+
+  // BullMQ job id for cancellation
+  jobId           String?        @unique
+
+  attempts        Int            @default(0)
+  lastError       String?
+
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([userId, status])
+  @@index([accountId, scheduledAt])
+}
+
+model PostItem {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  order     Int
+  text      String   @db.Text
+  mediaIds  String[] @default([])
+
+  @@unique([postId, order])
+}
+
+model MediaAsset {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  filename   String
+  path       String
+  mimeType   String
+  size       Int
+  kind       String   // "image" | "video" | "gif"
+
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}

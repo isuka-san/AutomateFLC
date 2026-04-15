@@ -1,0 +1,27 @@
+node_modules/
+.next/
+dist/
+build/
+out/
+.turbo/
+
+.env
+.env.local
+.env.*.local
+*.log
+npm-debug.log*
+yarn-error.log*
+
+.DS_Store
+*.pem
+.vscode/
+.idea/
+
+# Playwright
+playwright-report/
+test-results/
+/backend/.sessions/
+/backend/prisma/dev.db*
+
+# Uploads
+/backend/uploads/
