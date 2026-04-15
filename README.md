@@ -13,6 +13,10 @@ officielle, via Playwright + session cookies), conçu pour accueillir ensuite
   tolérant aux redémarrages, retries exponentiels
 - **Composer** : tweet simple, thread, media (images/vidéos), reply, quote
 - **IA intégrée** : génération de tweets / threads avec Claude (Anthropic)
+- **DMs à la demande** : envoi ciblé à un handle via le composer DM
+- **Auto-reply intelligent** : polling de l'inbox, Claude classifie "client
+  potentiel" et rédige la réponse, avec rate-limit, jitter humain, règles
+  multiples par compte et logs détaillés
 - **File d'attente & historique** : statut (pending / posted / failed), logs
 - **Extensible** : interface `SocialPlatform` commune — brancher YouTube, Insta,
   TikTok revient à implémenter un adapter
@@ -68,6 +72,27 @@ L'API X étant fermée, on réutilise une session connectée du navigateur :
 
 Astuce : utilise un compte dédié. Variabilise les délais (déjà dans le code)
 pour éviter les patterns trop mécaniques.
+
+## DMs & Auto-reply
+
+### Envoyer un DM à la demande
+
+Dashboard → **Messages (DM)** → panneau de droite : tapes `@handle` et ton
+message. Il est mis en file et envoyé par le worker via Playwright.
+
+### Auto-reply clients
+
+1. Dashboard → **Messages (DM)** : active le bouton **Polling** sur ton compte
+   (le worker scanne l'inbox toutes les 5 min par défaut).
+2. Dashboard → **Auto-reply** : crée une règle. Recommandé : `AI_CLASSIFY`.
+   - Rédige ta persona dans `systemPrompt`.
+   - Décris tes critères de "client potentiel" dans `clientSignals`.
+   - Règle les gardes-fous : `maxRepliesPerDay`, `minDelaySec`/`maxDelaySec`
+     (jitter humain), `replyOnlyOnce`.
+3. Quand un nouveau DM arrive :
+   - Claude classifie (client potentiel ? tags ? shouldReply ?)
+   - Si oui, la réponse est générée et programmée avec un délai aléatoire
+   - Le worker l'envoie comme n'importe quel DM, tout est tracé dans les logs.
 
 ## Roadmap
 

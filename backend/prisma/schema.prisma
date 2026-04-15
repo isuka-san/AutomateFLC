@@ -15,9 +15,10 @@ model User {
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
-  accounts     SocialAccount[]
-  posts        Post[]
-  mediaAssets  MediaAsset[]
+  accounts        SocialAccount[]
+  posts           Post[]
+  mediaAssets     MediaAsset[]
+  autoReplyRules  AutoReplyRule[]
 }
 
 enum Platform {
@@ -55,7 +56,13 @@ model SocialAccount {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  posts         Post[]
+  posts           Post[]
+  conversations   DmConversation[]
+
+  // Inbox polling state
+  inboxPollJobId  String?
+  inboxPollEnabled Boolean       @default(false)
+  inboxLastPollAt DateTime?
 
   @@unique([userId, platform, handle])
   @@index([userId])
@@ -125,6 +132,140 @@ model PostItem {
   mediaIds  String[] @default([])
 
   @@unique([postId, order])
+}
+
+enum DmDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum DmStatus {
+  PENDING
+  SENT
+  FAILED
+  RECEIVED
+}
+
+model DmConversation {
+  id              String          @id @default(cuid())
+  accountId       String
+  account         SocialAccount   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  peerHandle      String
+  peerName        String?
+  peerAvatarUrl   String?
+
+  // Platform-specific conversation id (e.g. Twitter's conversation_id)
+  externalId      String?
+  lastMessageAt   DateTime?
+  lastSeenExtId   String?         // last external message id we've ingested
+
+  isPotentialClient Boolean       @default(false)
+  tags            String[]        @default([])
+  notes           String?         @db.Text
+
+  // If non-null, the auto-reply rule currently handling this convo
+  autoReplyRuleId String?
+  autoReplyRule   AutoReplyRule?  @relation(fields: [autoReplyRuleId], references: [id], onDelete: SetNull)
+
+  messages        DirectMessage[]
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@unique([accountId, peerHandle])
+  @@index([accountId, lastMessageAt])
+}
+
+model DirectMessage {
+  id              String         @id @default(cuid())
+  conversationId  String
+  conversation    DmConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  accountId       String
+
+  direction       DmDirection
+  status          DmStatus       @default(PENDING)
+
+  text            String         @db.Text
+  mediaIds        String[]       @default([])
+
+  // Populated for outbound once sent, or for inbound from scraping
+  externalId      String?
+  postedAt        DateTime?
+  receivedAt      DateTime?
+
+  // Scheduling / retries
+  scheduledAt     DateTime?
+  jobId           String?        @unique
+  attempts        Int            @default(0)
+  lastError       String?
+
+  // For auto-replies: track which rule/message triggered this
+  triggeredByDmId String?
+  autoReplyRuleId String?
+
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([accountId, direction, receivedAt])
+  @@index([conversationId, createdAt])
+}
+
+enum AutoReplyMatch {
+  ALL
+  KEYWORDS
+  AI_CLASSIFY
+}
+
+model AutoReplyRule {
+  id              String          @id @default(cuid())
+  userId          String
+  accountId       String
+
+  name            String
+  enabled         Boolean         @default(true)
+
+  matchType       AutoReplyMatch  @default(AI_CLASSIFY)
+  keywords        String[]        @default([])
+
+  // Prompt / persona used to generate the reply (system prompt)
+  systemPrompt    String          @db.Text
+  // Short description of who we consider a "potential client"
+  clientSignals   String          @db.Text @default("")
+  // Few-shot examples (JSON array of {question,answer})
+  examples        Json?
+
+  // Rate limiting / safety
+  maxRepliesPerDay Int            @default(30)
+  minDelaySec     Int             @default(60)     // jitter min between receiving and replying
+  maxDelaySec     Int             @default(600)    // jitter max
+  replyOnlyOnce   Boolean         @default(true)   // only first inbound of a convo
+
+  // Stats
+  repliesSent     Int             @default(0)
+  lastRunAt       DateTime?
+
+  conversations   DmConversation[]
+  logs            AutoReplyLog[]
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([userId, accountId, enabled])
+}
+
+model AutoReplyLog {
+  id               String         @id @default(cuid())
+  ruleId           String
+  rule             AutoReplyRule  @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  conversationId   String?
+  inboundMessageId String?
+  outboundMessageId String?
+  action           String         // "replied" | "skipped" | "failed"
+  reason           String?        @db.Text
+  createdAt        DateTime       @default(now())
+
+  @@index([ruleId, createdAt])
 }
 
 model MediaAsset {

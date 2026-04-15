@@ -12,6 +12,8 @@ import {
   Users,
   Sparkles,
   LogOut,
+  MessageCircle,
+  Bot,
 } from "lucide-react";
 
 const NAV = [
@@ -19,6 +21,8 @@ const NAV = [
   { href: "/dashboard/compose", label: "Composer", icon: PenSquare },
   { href: "/dashboard/queue", label: "File d'attente", icon: CalendarClock },
   { href: "/dashboard/ai", label: "Générateur IA", icon: Sparkles },
+  { href: "/dashboard/dm", label: "Messages (DM)", icon: MessageCircle },
+  { href: "/dashboard/rules", label: "Auto-reply", icon: Bot },
   { href: "/dashboard/accounts", label: "Comptes", icon: Users },
 ];
 

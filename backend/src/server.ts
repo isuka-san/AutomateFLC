@@ -9,6 +9,7 @@ import { accountsRoutes } from "./routes/accounts.js";
 import { postsRoutes } from "./routes/posts.js";
 import { aiRoutes } from "./routes/ai.js";
 import { mediaRoutes } from "./routes/media.js";
+import { dmRoutes } from "./routes/dm.js";
 
 export async function buildServer() {
   const app = Fastify({
@@ -39,6 +40,7 @@ export async function buildServer() {
   await app.register(postsRoutes, { prefix: "/api" });
   await app.register(aiRoutes, { prefix: "/api" });
   await app.register(mediaRoutes, { prefix: "/api" });
+  await app.register(dmRoutes, { prefix: "/api" });
 
   return app;
 }

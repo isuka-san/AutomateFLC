@@ -26,6 +26,8 @@ export async function accountsRoutes(app: FastifyInstance) {
         lastCheckAt: true,
         lastError: true,
         createdAt: true,
+        inboxPollEnabled: true,
+        inboxLastPollAt: true,
       },
     });
     return { accounts };

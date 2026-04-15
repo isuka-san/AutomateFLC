@@ -75,6 +75,43 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
+  // DMs
+  conversations: (accountId?: string) =>
+    request<{ conversations: any[] }>(
+      `/api/dm/conversations${accountId ? `?accountId=${accountId}` : ""}`
+    ),
+  conversation: (id: string) =>
+    request<{ conversation: any }>(`/api/dm/conversations/${id}`),
+  sendDm: (data: {
+    accountId: string;
+    toHandle: string;
+    text: string;
+    scheduledAt?: string;
+    mediaIds?: string[];
+  }) =>
+    request<{ dm: any; conversation: any }>("/api/dm/send", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  togglePolling: (accountId: string, enable: boolean, everySec?: number) =>
+    request<{ enabled: boolean }>("/api/dm/polling", {
+      method: "POST",
+      body: JSON.stringify({ accountId, enable, everySec }),
+    }),
+  rules: (accountId?: string) =>
+    request<{ rules: any[] }>(
+      `/api/dm/rules${accountId ? `?accountId=${accountId}` : ""}`
+    ),
+  saveRule: (data: any) =>
+    request<{ rule: any }>("/api/dm/rules", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  deleteRule: (id: string) =>
+    request<{ ok: boolean }>(`/api/dm/rules/${id}`, { method: "DELETE" }),
+  ruleLogs: (id: string) =>
+    request<{ logs: any[] }>(`/api/dm/rules/${id}/logs`),
+
   uploadMedia: (files: File[]) => {
     const fd = new FormData();
     for (const f of files) fd.append("files", f);

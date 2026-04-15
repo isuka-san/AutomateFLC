@@ -59,3 +59,87 @@ Règles strictes:
 
   return parsed.tweets.map((t) => t.trim()).filter(Boolean);
 }
+
+// ──────────────────────────────────────────────────────────────────────────
+// DM auto-reply: classify + generate reply
+// ──────────────────────────────────────────────────────────────────────────
+
+export type ClassifyReplyInput = {
+  inboundText: string;
+  peerHandle: string;
+  peerName?: string;
+  // Recent convo transcript (oldest → newest), excluding the current inbound
+  history?: { role: "peer" | "me"; text: string }[];
+  // Rule-provided context
+  systemPrompt: string;
+  clientSignals: string;
+  examples?: { question: string; answer: string }[];
+  // Language preference
+  language?: string;
+};
+
+export type ClassifyReplyOutput = {
+  isPotentialClient: boolean;
+  confidence: number;        // 0..1
+  shouldReply: boolean;
+  reasoning: string;
+  reply?: string;            // present if shouldReply
+  tags: string[];
+};
+
+export async function classifyAndReply(
+  input: ClassifyReplyInput
+): Promise<ClassifyReplyOutput> {
+  if (!client) throw new Error("ANTHROPIC_API_KEY not configured");
+
+  const language = input.language ?? "fr";
+  const history =
+    input.history?.map((m) => `${m.role === "me" ? "Moi" : "Interlocuteur"}: ${m.text}`).join("\n") ?? "";
+  const examples = (input.examples ?? [])
+    .map((e, i) => `Ex.${i + 1}\nQ: ${e.question}\nR: ${e.answer}`)
+    .join("\n\n");
+
+  const system = `Tu es mon assistant DM. Tu analyses un message reçu en DM et tu décides (1) si l'expéditeur est un prospect pertinent selon mes critères, et (2) tu rédiges une réponse courte, naturelle, en ${language}, cohérente avec ma persona.
+
+Ma persona / ton / instructions :
+${input.systemPrompt}
+
+Critères de "client potentiel" :
+${input.clientSignals || "(aucun — juge par bon sens)"}
+
+Règles :
+- Réponse max ~500 caractères, style DM, pas de jargon.
+- Zéro emoji (ou 1 max).
+- N'invente pas d'offres précises si ce n'est pas dans les critères.
+- Si le message est du spam, une insulte, du bruit, ou hors-sujet : shouldReply=false.
+- Si le prospect semble juste curieux et non qualifié : shouldReply peut être true (réponse d'intérêt) mais isPotentialClient=false.
+- Tu réponds UNIQUEMENT en JSON valide sans markdown, forme:
+{"isPotentialClient": bool, "confidence": number, "shouldReply": bool, "reasoning": "...", "reply": "...", "tags": ["..."]}`;
+
+  const userMsg = `Expéditeur: @${input.peerHandle}${input.peerName ? ` (${input.peerName})` : ""}
+${history ? `\nHistorique récent:\n${history}\n` : ""}
+Message reçu:
+"""
+${input.inboundText}
+"""
+${examples ? `\nExemples de réponses attendues:\n${examples}` : ""}`;
+
+  const resp = await client.messages.create({
+    model: env.ANTHROPIC_MODEL,
+    max_tokens: 800,
+    system,
+    messages: [{ role: "user", content: userMsg }],
+  });
+
+  const text = resp.content
+    .map((b) => (b.type === "text" ? b.text : ""))
+    .join("\n")
+    .trim();
+
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error("AI response not JSON: " + text.slice(0, 200));
+  const parsed = JSON.parse(match[0]) as ClassifyReplyOutput;
+  parsed.tags = parsed.tags ?? [];
+  parsed.confidence = Math.max(0, Math.min(1, Number(parsed.confidence) || 0));
+  return parsed;
+}
