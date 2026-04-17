@@ -1,5 +1,5 @@
 import { chromium } from "playwright-extra";
-// @ts-expect-error - no types
+// @ts-ignore - stealth plugin has no Playwright types
 import stealth from "puppeteer-extra-plugin-stealth";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { env } from "../../config.js";

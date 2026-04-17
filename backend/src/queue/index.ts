@@ -1,10 +1,29 @@
 import { Queue, QueueEvents } from "bullmq";
 import IORedis from "ioredis";
 import { env } from "../config.js";
+import { logger } from "../lib/logger.js";
 
 export const connection = new IORedis(env.REDIS_URL, {
   maxRetriesPerRequest: null,
   enableReadyCheck: true,
+  retryStrategy(times: number) {
+    if (times > 10) {
+      logger.error(`[redis] Could not connect after ${times} retries. Is Redis running? (docker compose up -d)`);
+      return null; // stop retrying
+    }
+    const delay = Math.min(times * 500, 5000);
+    logger.warn(`[redis] Reconnecting in ${delay}ms (attempt ${times})…`);
+    return delay;
+  },
+});
+
+connection.on("connect", () => logger.info("[redis] Connected"));
+connection.on("error", (err) => {
+  if (err.message.includes("ECONNREFUSED")) {
+    // Silenced in retryStrategy; avoid spam
+  } else {
+    logger.error("[redis]", err.message);
+  }
 });
 
 export const POST_QUEUE = "social-posts";

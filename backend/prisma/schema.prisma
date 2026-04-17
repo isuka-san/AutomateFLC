@@ -220,6 +220,7 @@ enum AutoReplyMatch {
 model AutoReplyRule {
   id              String          @id @default(cuid())
   userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   accountId       String
 
   name            String
