@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
+import { ZodError } from "zod";
 import { env } from "./config.js";
 import { registerAuth } from "./auth/plugin.js";
 import { authRoutes } from "./routes/auth.js";
@@ -14,7 +15,23 @@ import { dmRoutes } from "./routes/dm.js";
 export async function buildServer() {
   const app = Fastify({
     logger: { level: env.NODE_ENV === "production" ? "info" : "debug" },
-    bodyLimit: 10 * 1024 * 1024, // 10 MB (cookie blobs can be large)
+    bodyLimit: 10 * 1024 * 1024,
+  });
+
+  // Zod validation errors → 400
+  app.setErrorHandler((error, _req, reply) => {
+    if (error instanceof ZodError) {
+      const messages = error.errors.map(
+        (e) => `${e.path.join(".")}: ${e.message}`
+      );
+      return reply.code(400).send({ error: messages.join("; ") });
+    }
+    if (error.validation) {
+      return reply.code(400).send({ error: error.message });
+    }
+    reply.code(error.statusCode ?? 500).send({
+      error: error.message ?? "Internal Server Error",
+    });
   });
 
   await app.register(cors, {
