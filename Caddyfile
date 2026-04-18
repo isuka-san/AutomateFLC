@@ -1,16 +1,15 @@
-{$DOMAIN:localhost} {
-	# Frontend
-	handle {
-		reverse_proxy frontend:3000
-	}
-
-	# API direct (pour appels depuis d'autres clients)
+{$DOMAIN:localhost}:80, {$DOMAIN:localhost}:443 {
+	# API (priorité : intercepte avant le frontend)
 	handle /api/* {
 		reverse_proxy api:4000
 	}
 
-	# Health
 	handle /health {
 		reverse_proxy api:4000
+	}
+
+	# Frontend (tout le reste)
+	handle {
+		reverse_proxy frontend:3000
 	}
 }
