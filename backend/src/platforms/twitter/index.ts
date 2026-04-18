@@ -25,14 +25,20 @@ async function withBrowser<T>(
   storageState: unknown,
   fn: (ctx: { browser: Browser; context: BrowserContext; page: Page }) => Promise<T>
 ): Promise<T> {
-  const browser = (await chromium.launch({
+  const launchOpts: Record<string, unknown> = {
     headless: env.PLAYWRIGHT_HEADLESS,
     args: [
       "--no-sandbox",
       "--disable-blink-features=AutomationControlled",
       "--disable-dev-shm-usage",
+      "--disable-gpu",
     ],
-  })) as unknown as Browser;
+  };
+  // In Docker, use system Chromium instead of Playwright-managed browser
+  if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
+    launchOpts.executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  }
+  const browser = (await chromium.launch(launchOpts)) as unknown as Browser;
 
   try {
     const context = await browser.newContext({

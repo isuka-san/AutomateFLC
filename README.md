@@ -154,6 +154,56 @@ Toujours supporté (payant). `AI_PROVIDER=anthropic` + `ANTHROPIC_API_KEY`.
 - [ ] Génération de vidéos (scripts → TTS → ffmpeg)
 - [ ] Analytics cross-plateformes
 
+## Déployer sur un serveur (VPS)
+
+L'app tourne 24/7 sans ta machine. Tout est dockerisé : API, worker, frontend,
+Postgres, Redis, Ollama, reverse proxy HTTPS.
+
+### VPS recommandés (pas cher, suffisant)
+
+| Provider     | Config             | Prix      | Idéal pour              |
+|-------------|--------------------|-----------|-----------------------|
+| Hetzner     | CX22 (4 GB RAM)   | ~4€/mois  | Sans Ollama (Groq)    |
+| Hetzner     | CX32 (8 GB RAM)   | ~7€/mois  | Avec Ollama qwen2.5:7b |
+| Contabo     | VPS S (8 GB RAM)   | ~6€/mois  | Avec Ollama            |
+| Oracle Free | ARM 4 cœurs 24 GB  | **Gratuit** | Parfait pour tout   |
+
+### Déploiement en 4 commandes
+
+```bash
+# Sur le serveur (Ubuntu 22+)
+git clone <ton-repo> && cd AutomateFLC
+
+# Si Docker n'est pas installé :
+curl -fsSL https://get.docker.com | sh
+
+# Déployer
+bash deploy.sh
+
+# C'est tout. Frontend sur :3000, HTTPS auto via Caddy si tu configures un domaine.
+```
+
+### Config minimale sans Ollama (VPS 4 GB)
+
+Si ton VPS n'a que 4 GB de RAM, utilise Groq (gratuit) au lieu d'Ollama :
+
+```bash
+# Dans .env
+AI_PROVIDER=openai
+OPENAI_BASE_URL=https://api.groq.com/openai/v1
+OPENAI_API_KEY=gsk_...
+OPENAI_MODEL=llama-3.3-70b-versatile
+```
+
+Et commente le service `ollama` + `ollama-init` dans `docker-compose.prod.yml`.
+
+### HTTPS avec domaine
+
+1. Pointe un DNS A vers l'IP du serveur
+2. Dans `.env` : `DOMAIN=mondomaine.com` et `CORS_ORIGIN=https://mondomaine.com`
+3. `docker compose -f docker-compose.prod.yml restart caddy`
+4. Caddy gère le certificat Let's Encrypt automatiquement
+
 ## Sécurité
 
 - Mots de passe : Argon2id

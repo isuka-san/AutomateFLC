@@ -1,0 +1,16 @@
+{$DOMAIN:localhost} {
+	# Frontend
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	# API direct (pour appels depuis d'autres clients)
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+
+	# Health
+	handle /health {
+		reverse_proxy api:4000
+	}
+}
