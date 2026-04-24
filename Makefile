@@ -18,10 +18,10 @@ db-migrate:
 db-studio:
 	cd backend && npx prisma studio
 
-# Dev — lancer les 3 services en parallèle
+# Dev — lancer les 4 services en parallèle (API + Worker + Frontend + Bot Telegram)
 dev:
-	@echo "Lance les 3 services en parallèle (Ctrl+C pour tout stopper)"
-	@make -j3 _api _worker _front
+	@echo "Lance les 4 services en parallèle (Ctrl+C pour tout stopper)"
+	@make -j4 _api _worker _front _bot
 
 _api:
 	cd backend && npm run dev
@@ -32,6 +32,9 @@ _worker:
 _front:
 	cd frontend && npm run dev
 
+_bot:
+	cd backend && npm run bot
+
 # Lancer individuellement
 api:
 	cd backend && npm run dev
@@ -41,6 +44,9 @@ worker:
 
 frontend:
 	cd frontend && npm run dev
+
+bot:
+	cd backend && npm run bot
 
 # Logs Docker
 logs:

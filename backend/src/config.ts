@@ -45,6 +45,9 @@ const schema = z.object({
     ),
 
   UPLOAD_DIR: z.string().default("./uploads"),
+
+  // Telegram bot
+  TELEGRAM_BOT_TOKEN: z.string().optional().default(""),
 });
 
 export const env = schema.parse(process.env);
